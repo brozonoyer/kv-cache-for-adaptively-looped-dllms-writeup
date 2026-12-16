@@ -1,0 +1,81 @@
+\pdfoutput=1
+% Build (from this directory):
+%   pdflatex main && bibtex main && pdflatex main && pdflatex main
+%
+% Submission modes (pick one):
+%   \usepackage{icml2026}               % blind review
+%   \usepackage[preprint]{icml2026}     % author-visible preprint
+%   \usepackage[accepted]{icml2026}     % camera-ready
+%
+% Working title was "Economical Adaptively Looped Block-Diffusion Models".
+
+\documentclass{article}
+
+\makeatletter
+\def\input@path{{./styles/icml2026/}{styles/icml2026/}}
+\makeatother
+
+\PassOptionsToPackage{hyphens}{url}
+
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{array}
+
+\usepackage[preprint]{icml2026}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+
+\usepackage{packages/colors}
+\usepackage{packages/math}
+
+\icmltitlerunning{Write-Once KV Sharing for Looped Block Diffusion}
+
+\begin{document}
+
+\twocolumn[
+  \icmltitle{Write-Once KV Sharing for Adaptively Looped Block Diffusion}
+
+  \begin{icmlauthorlist}
+    \icmlauthor{Benjamin Rozonoyer}{inst}
+  \end{icmlauthorlist}
+
+  \icmlaffiliation{inst}{Affiliation}
+
+  \icmlcorrespondingauthor{Benjamin Rozonoyer}{email@domain.edu}
+
+  \icmlkeywords{block diffusion, looped transformers, KV cache, adaptive depth}
+
+  \vskip 0.3in
+]
+
+\printAffiliationsAndNotice{}
+
+\input{drafts/icml/sections/00_abstract}
+
+\input{drafts/icml/sections/01_introduction}
+\input{drafts/icml/sections/02_background}
+\input{drafts/icml/sections/03_method}
+\input{drafts/icml/sections/04_experiments}
+\input{drafts/icml/sections/05_related_work}
+\input{drafts/icml/sections/06_discussion}
+\input{drafts/icml/sections/07_conclusion}
+
+\section*{Impact Statement}
+This paper presents work whose goal is to advance the field of Machine
+Learning. There are many potential societal consequences of our work, none
+which we feel must be specifically highlighted here.
+
+\bibliographystyle{styles/icml2026/icml2026}
+\bibliography{references}
+
+\newpage
+\appendix
+\onecolumn
+\input{drafts/icml/sections/z0_appendix}
+
+\end{document}

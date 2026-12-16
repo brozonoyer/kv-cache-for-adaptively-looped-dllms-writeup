@@ -1,0 +1,8 @@
+\begin{abstract}
+Per-token early exit in a looped language model saves compute only if a token that stops leaves one key-value (KV) entry behind and is never recomputed.
+Current looped models instead keep a KV cache for every loop depth, so a token that stops early has no entry at deeper loops.
+As a first step we study a write-once cache for looped block diffusion: each token keeps one KV slot per layer, written at a single loop depth and read by every other loop and every later block.
+In a small model trained from scratch on TinyGSM, training with the slot written at the last loop is more accurate than a per-depth cache and than an unlooped model with the same number of layer applications, at half the cache slots.
+Fixed-depth models are not robust to arbitrary write depths, so per-token exit likely requires training with mixed write depths.
+\todo{Per-token exit training and throughput measurements are pending.}
+\end{abstract}

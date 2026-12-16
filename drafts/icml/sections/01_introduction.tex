@@ -1,0 +1,36 @@
+\section{Introduction}
+\label{sec:introduction}
+
+Block diffusion decodes one block at a time and caches the blocks it has finished.
+Looped transformers reapply a weight-tied core to add depth without adding parameters.
+A looped block-diffusion model should let easy tokens stop early, but in current models stopping saves little, for three reasons.
+The cache has an entry for every loop, so a token that stops leaves holes that later tokens have to patch \citeneed{Geiping et al., 2025; Mixture-of-Recursions; Ragged KV}.
+A committed token is still recomputed as context until its block is finished \citeneed{ALoDLM}.
+And the block advances only when its slowest token is done \citeneed{WeDLM; Set Diffusion}.
+
+\begin{figure*}[t]
+  \centering
+  \input{drafts/icml/figures/write_once_loop.tex}
+  \caption{Write-once KV cache with per-token loop depth.
+  \emph{Left:} stored tokens keep one KV slot each, read by every later loop.
+  \emph{Right:} a committed token runs the weight-tied core to its own depth, writes its slot once (orange), skips the remaining loops (dashed), and leaves the active block.
+  A per-depth cache (gray) keeps a slot for every loop.}
+  \label{fig:write-once}
+\end{figure*}
+
+Our goal is a model in which stopping is real (Figure~\ref{fig:write-once}).
+A token runs the core to its own depth, writes one KV slot, and leaves the active block, and a mask takes its place.
+This needs a cache with one slot per token that later tokens are trained to read, whichever loop wrote it.
+
+This draft covers the first step, a slot written at one fixed loop.
+Autoregressive looped models that share one cache across loops mostly write it at the first loop, because a late write cannot be trained in one parallel pass (Section~\ref{sec:bg-cache}).
+In block diffusion the cache is read only across blocks, so a late write costs one pass per block.
+
+\paragraph{Contributions.}
+\begin{itemize}
+  \item A write-once, cross-depth KV cache for looped block diffusion, with per-token exit as the target design (Section~\ref{sec:adaptive}).
+  \item A controlled TinyGSM comparison against a per-depth cache and unlooped baselines (Table~\ref{tab:main}).
+  \item An analysis of transfer across write depths and loop counts (Tables~\ref{tab:transfer} and~\ref{tab:loops}) that identifies what per-token exit training has to provide.
+\end{itemize}
+
+\todo{Before these claims are final: rerun the missing 12-layer baseline seed; train with per-token write depths; measure throughput.}

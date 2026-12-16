@@ -1,0 +1,34 @@
+\section{Related Work}
+\label{sec:related}
+
+Section~\ref{sec:background} covers block diffusion, looped models, cross-depth caches, and committed tokens.
+This section covers what bears on per-token exit and places our results.
+
+\paragraph{Learned halting.}
+Halting heads are trained with a ponder cost or an expected loss over exit depths \citeneed{ACT; PonderNet; Ouro}.
+ALoDLM treats the commit schedule as a latent variable and optimizes a variational bound with a score-function gradient; its exit decides when a token commits, not when it stops being computed \citeneed{ALoDLM}.
+In autoregressive models an exit changes the cache that every later token reads.
+A REINFORCE term that credits those later tokens did not improve on alternating dense and sampled-exit training steps \citeneed{Ragged KV}.
+Learned exits are often nearly uniform across tokens, and a single shared gate can collapse \citeneed{Ragged KV; AdaPonderLM; Do Halting Heads Really Save Compute}.
+
+\paragraph{Shallow prefill.}
+Prompt tokens tolerate fewer loops than generated tokens.
+LoopDuet runs the prompt for fewer loops without training, LoopExit halts most prompt tokens at the midpoint round and replays a trailing window, terminal sharing admits a distilled prefill network, and Ragged KV applies exits to the prompt \citeneed{LoopDuet; LoopExit; Huang et al., 2026; Ragged KV}.
+These use one depth for all prompt tokens or find nearly uniform exits, so a fixed prompt depth is the baseline for a learned one.
+All four prefill causally.
+
+\paragraph{Serving adaptive depth.}
+Skipped loops become throughput only when the tokens that continue are regrouped into dense batches between loops, and unshared prelude and coda layers and prefill bound the gain \citeneed{Continuous Depth Batching; LoopDuet}.
+In diffusion decoders, token-sparse computation shows no runtime gain at short lengths and batch size one \citeneed{SureLock}, and FlowBlock packs requests at different stages into fixed-shape batches \citeneed{FlowBlock}.
+Self-speculative decoders for looped autoregressive models draft from shallow loops and verify at full depth without changing the output \citeneed{LoopSpec; WaveFront; LoopAhead; LoopFill; LoopSkim; PackLoop; Floodgates}.
+Reading a separate cache per loop is a bottleneck there, which WaveFront and LoopCache reduce by sharing or rotating caches across loops \citeneed{WaveFront; LoopCache}.
+\todo{Compare against one lossless looped decoder under load.}
+
+\paragraph{Our results in context.}
+\emph{Late write.} Training with a last-loop write improves on the per-depth cache (Table~\ref{tab:main}), in line with the last loop being the best source to share \citeneed{BeNice; Ouro} and with trained sharing improving on per-loop caches \citeneed{LPT}.
+\emph{First-loop write.} Ours is worse than the per-depth cache, whereas first-loop sharing is reported to help in LPT, to cost nothing in PLT, and to hurt under one routing scheme in Mixture-of-Recursions \citeneed{LPT; PLT; Mixture-of-Recursions}.
+\todo{Open whether our gap comes from block diffusion or from scale.}
+\emph{Limited transfer.} Our write-once models do not transfer robustly across arbitrary write depths, and reducing the loop count lowers accuracy (Tables~\ref{tab:transfer} and~\ref{tab:loops}).
+The main exceptions are the last-write checkpoint at the preceding loop and the per-depth checkpoint shared post hoc at $w \ge 1$.
+The models use a fixed depth and last-loop supervision, the regime in which autoregressive models also lose shareability; sampled depth or per-loop supervision is the usual remedy \citeneed{Huang et al., 2026; BeNice; LoopFormer; LoopMDM; R-MDM; LooM}.
+\emph{Exit rules.} Inference-only exits lose accuracy (Table~\ref{tab:exit}), consistent with halting that works only when training scores the states at which tokens stop \citeneed{Do Halting Heads Really Save Compute; Ragged KV; ALoDLM}.

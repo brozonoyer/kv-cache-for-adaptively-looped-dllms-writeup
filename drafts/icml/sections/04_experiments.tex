@@ -1,0 +1,101 @@
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Setup}
+\label{sec:setup}
+
+All models are trained from scratch on TinyGSM for 50k steps with block length 16.
+Looped models use 2 prelude, 2 core, and 2 coda layers with $L = 4$; the unlooped baselines have 6 and 12 layers.
+We report execution accuracy on 1{,}344 held-out TinyGSM questions and on the GSM8K test set (1{,}319 questions).
+
+\todo{Hyperparameters. Confirm EMA and the default commit threshold. GSM8K has been used during development; freeze a held-out split.}
+
+\subsection{Main Comparison}
+\label{sec:main-results}
+
+\begin{table*}[t]
+  \centering
+  \small
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Model & Layers & Passes & KV slots & TinyGSM & GSM8K \\
+    \midrule
+    Unlooped & 6 & 6 & 6 & $49.0 \pm 0.9$ & $24.3 \pm 0.5$ \\
+    Unlooped & 12 & 12 & 12 & $57.0 \pm 0.2$ & $35.0 \pm 1.4$ \\
+    Looped, per-depth cache & 6 & 12 & 12 & $58.0 \pm 0.6$ & $37.5 \pm 0.5$ \\
+    \quad shared at eval only, $w{=}2$ & 6 & 12 & 6 & $57.9 \pm 0.9$ & $38.4 \pm 0.6$ \\
+    \quad shared at eval only, $w{=}3$ & 6 & 12 & 6 & $57.3 \pm 0.5$ & $37.5 \pm 0.7$ \\
+    Looped, write-once, $w{=}0$ & 6 & 12 & 6 & $52.9 \pm 1.5$ & $29.4 \pm 1.5$ \\
+    Looped, write-once, $w{=}3$ & 6 & 12 & 6 & $\mathbf{60.1 \pm 0.9}$ & $\mathbf{42.0 \pm 0.9}$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Mean execution accuracy (\%) at 50k steps, with sample standard deviation over three seeds.
+  Passes are layer applications per forward; $w$ is the loop whose keys and values are stored.
+  The 12-layer unlooped result uses two seeds because seed 2 failed before evaluation.}
+  \label{tab:main}
+\end{table*}
+
+Table~\ref{tab:main}: looping matches the 12-layer model with half the layers; writing the slot at the first loop hurts and writing it at the last loop helps.
+Training with the late write also beats applying it only at evaluation.
+The ordering is the same at 25k steps (Table~\ref{tab:main-25k}).
+
+\todo{Training cost. A late write encodes context block by block and is currently about twice as slow per step. Profile, and evaluate a fused prelude/coda encoder.}
+
+\subsection{Transfer Across Write Depths}
+\label{sec:transfer}
+
+\begin{table*}[t]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    & & \multicolumn{4}{c}{Write-once at eval} \\
+    \cmidrule(lr){3-6}
+    Trained with & Per-depth & $w{=}0$ & $w{=}1$ & $w{=}2$ & $w{=}3$ \\
+    \midrule
+    Per-depth & $\mathbf{37.5 \pm 0.5}$ & $17.9 \pm 2.4$ & $36.1 \pm 0.3$ & $38.4 \pm 0.6$ & $37.5 \pm 0.7$ \\
+    Write-once, $w{=}0$ & $22.2 \pm 3.1$ & $\mathbf{29.4 \pm 1.5}$ & $20.4 \pm 0.9$ & $1.4 \pm 1.9$ & $0.0 \pm 0.0$ \\
+    Write-once, $w{=}3$ & $19.6 \pm 3.0$ & $0.2 \pm 0.2$ & $21.9 \pm 4.0$ & $39.7 \pm 1.0$ & $\mathbf{42.0 \pm 0.9}$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Mean GSM8K accuracy (\%) when the cache is swapped at evaluation, with sample standard deviation over three seeds.
+  Bold marks the cache used in training.}
+  \label{tab:transfer}
+\end{table*}
+
+Table~\ref{tab:transfer}: a per-depth model tolerates any shared write except the first loop.
+Write-once checkpoints are not robust to arbitrary write depths, although the $w{=}3$ model retains most of its accuracy at $w{=}2$.
+Per-token exit would mix write depths in one store, so those depths have to be seen in training.
+
+\subsection{Fewer Loops at Inference}
+\label{sec:depth-curve}
+
+\begin{table*}[t]
+  \centering
+  \small
+  \setlength{\tabcolsep}{7pt}
+  \begin{tabular}{crrr}
+    \toprule
+    Loops & Per-depth & $w{=}0$ & $w{=}3$ \\
+    \midrule
+    1 & $0.4 \pm 0.4$ {\scriptsize($79.7 \pm 1.9$)} & $0.0 \pm 0.0$ {\scriptsize($70.3 \pm 6.1$)} & $0.0 \pm 0.0$ {\scriptsize($52.6 \pm 3.7$)} \\
+    2 & $23.8 \pm 0.2$ {\scriptsize($91.6 \pm 0.2$)} & $19.9 \pm 3.2$ {\scriptsize($91.2 \pm 0.5$)} & $11.6 \pm 1.0$ {\scriptsize($85.2 \pm 1.0$)} \\
+    3 & $34.1 \pm 0.8$ {\scriptsize($93.3 \pm 0.0$)} & $28.0 \pm 1.3$ {\scriptsize($92.7 \pm 0.1$)} & $37.2 \pm 0.2$ {\scriptsize($93.4 \pm 0.1$)} \\
+    4 & $37.5 \pm 0.5$ {\scriptsize($93.5 \pm 0.0$)} & $29.4 \pm 1.5$ {\scriptsize($93.0 \pm 0.1$)} & $42.0 \pm 0.9$ {\scriptsize($93.7 \pm 0.0$)} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Mean GSM8K accuracy (\%) with the loop count reduced at inference, with sample standard deviation over three seeds; the $w{=}3$ model writes at the last loop run.
+  In parentheses: mean masked-token accuracy (\%) on TinyGSM validation, also with sample standard deviation.}
+  \label{tab:loops}
+\end{table*}
+
+Table~\ref{tab:loops}: one loop gives essentially zero execution accuracy, although 53--80\% of masked tokens are already predicted correctly.
+Three loops retain most of the four-loop accuracy for the late-write model but not for the other two.
+The loss supervises only the final loop.
+
+\subsection{Inference-Only Exit Rules}
+\label{sec:exit}
+
+Per-token write rules applied without retraining (Table~\ref{tab:exit}) do not yet hold accuracy while reducing decoding steps.
+The commit threshold trades accuracy for steps similarly in every model (Table~\ref{tab:threshold}).

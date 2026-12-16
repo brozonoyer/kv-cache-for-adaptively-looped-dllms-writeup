@@ -1,0 +1,25 @@
+\section{Limitations and Next Steps}
+\label{sec:discussion}
+
+The primary 50k-step comparisons use three seeds, except the 12-layer baseline, whose seed-2 run failed before evaluation.
+The 25k-step and inference-only exit-rule analyses still use one seed, and all models are small and trained from scratch.
+The saving shown is cache slots, not compute or wall-clock: every token still runs every loop.
+
+\paragraph{What per-token exit can save.}
+A token that exits after one loop still runs the prelude and coda, which is 6 of the 12 layer applications in our model; a gate that reads the coda output adds a coda pass per loop \citeneed{ALoDLM}.
+An active block of 16 tokens is too small to be compute-bound alone, so the saving has to come from packing the rows that continue across many requests (Section~\ref{sec:related}).
+A learned gate also has to beat fixed rules, such as one shallower depth for the whole prompt.
+
+{\color{gapred}
+\textbf{Next steps.}
+\begin{enumerate}
+  \item Rerun the missing seed of the unlooped 12-layer baseline and replicate the 25k-step and inference-only exit-rule analyses.
+  \item Mixed write depths on clean passes: sample $z_i$ per token for the prompt and for finished blocks, and supervise intermediate loops. This stays exact at one pass per block.
+  \item Loop exit for masked positions inside a denoising step, first sampled, then gated.
+  \item Commit, write, leave, and refill. Choose the attention order inside the active block, and measure exact training per write group against chunked training.
+  \item Learned gate against fixed write depths at matched compute; report executed token-layer applications and the loops a batch actually runs.
+  \item Scale: adapt a pretrained autoregressive model; build the packed batched implementation; measure memory and throughput under concurrent requests.
+  \item Freeze a held-out split and add a second task.
+  \item Report the frozen-weight ALoDLM study of fixed post-commit delays as motivation.
+\end{enumerate}
+}

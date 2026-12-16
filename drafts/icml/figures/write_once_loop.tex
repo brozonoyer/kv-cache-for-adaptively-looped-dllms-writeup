@@ -1,0 +1,81 @@
+% Block diffusion with one KV slot per token, written at a per-token loop depth.
+\begin{tikzpicture}[
+  x=1cm, y=1cm,
+  font=\small,
+  block/.style={draw, rounded corners=1.5pt, align=center,
+    minimum height=0.68cm, inner sep=2pt},
+  cell/.style={draw, minimum width=0.66cm, minimum height=0.44cm,
+    inner sep=0pt},
+  on/.style={cell, fill=blue!42},
+  wr/.style={cell, fill=orange!78},
+  off/.style={cell, draw=black!45, dashed, fill=black!4},
+  slot/.style={draw, rounded corners=1pt, fill=teal!40,
+    minimum width=0.72cm, minimum height=0.44cm, inner sep=0pt},
+  stack/.style={draw, fill=black!8, minimum width=0.58cm,
+    minimum height=0.26cm, inner sep=0pt},
+  panel/.style={font=\footnotesize\bfseries, anchor=west},
+  lab/.style={font=\scriptsize, text=black!75}
+]
+
+% ----- left: blocks -----
+\node[panel] at (0, 2.2) {Across blocks};
+\node[block, fill=black!7, minimum width=1.55cm] (prompt) at (0.95, 1.25) {prompt};
+\node[block, fill=teal!22, minimum width=1.55cm] (b1) at (2.75, 1.25) {block 1};
+\node[block, fill=teal!22, minimum width=1.55cm] (b2) at (4.55, 1.25) {block 2};
+\node[block, fill=blue!16, line width=0.7pt, minimum width=1.7cm] (active) at (6.45, 1.25) {active block};
+
+\draw[-{Stealth[length=1.6mm]}, semithick] (prompt) -- (b1);
+\draw[-{Stealth[length=1.6mm]}, semithick] (b1) -- (b2);
+\draw[-{Stealth[length=1.6mm]}, semithick] (b2) -- (active);
+
+\node[slot, minimum width=1.3cm] (kp) at (0.95, 0.28) {};
+\node[slot, minimum width=1.3cm] (k1) at (2.75, 0.28) {};
+\node[slot, minimum width=1.3cm] (k2) at (4.55, 0.28) {};
+\draw[-{Stealth[length=1.5mm]}, teal!60!black] (prompt) -- (kp);
+\draw[-{Stealth[length=1.5mm]}, teal!60!black] (b1) -- (k1);
+\draw[-{Stealth[length=1.5mm]}, teal!60!black] (b2) -- (k2);
+\node[lab] at (2.75, -0.22) {one KV slot per token, read by every later loop};
+\node[lab, align=center] at (6.45, 0.3) {tokens exit\\to the cache;\\masks refill};
+
+\draw[black!18] (7.75, -1.35) -- (7.75, 2.4);
+
+% ----- right: per-token loop depth -----
+\begin{scope}[xshift=8.2cm]
+  \node[panel] at (0, 2.2) {Inside the active block};
+  \foreach \i in {0, 1, 2, 3} {
+    \node[lab] at ({0.85+\i*0.76}, 1.58) {$\ell{=}\i$};
+  }
+  \node[lab] at (4.2, 1.58) {slot};
+  \node[lab] at (5.4, 1.58) {per-depth};
+
+  \node[lab, anchor=east] at (0.38, 1.05) {easy};
+  \node[on]  at (0.85, 1.05) {};
+  \node[wr]  at (1.61, 1.05) {};
+  \node[off] at (2.37, 1.05) {};
+  \node[off] at (3.13, 1.05) {};
+  \node[slot] at (4.2, 1.05) {};
+
+  \node[lab, anchor=east] at (0.38, 0.42) {medium};
+  \node[on]  at (0.85, 0.42) {};
+  \node[on]  at (1.61, 0.42) {};
+  \node[wr]  at (2.37, 0.42) {};
+  \node[off] at (3.13, 0.42) {};
+  \node[slot] at (4.2, 0.42) {};
+
+  \node[lab, anchor=east] at (0.38, -0.21) {hard};
+  \node[on]  at (0.85, -0.21) {};
+  \node[on]  at (1.61, -0.21) {};
+  \node[on]  at (2.37, -0.21) {};
+  \node[wr]  at (3.13, -0.21) {};
+  \node[slot] at (4.2, -0.21) {};
+
+  \foreach \k in {0, 1, 2, 3} {
+    \node[stack] at (5.4, {0.93-\k*0.34}) {};
+  }
+\end{scope}
+
+\node[on,  label={[lab]right:loop computed}] at (0.35, -1.05) {};
+\node[wr,  label={[lab]right:KV written}]    at (3.25, -1.05) {};
+\node[off, label={[lab]right:loop skipped}]  at (5.85, -1.05) {};
+\node[slot, label={[lab]right:stored KV}]    at (8.75, -1.05) {};
+\end{tikzpicture}

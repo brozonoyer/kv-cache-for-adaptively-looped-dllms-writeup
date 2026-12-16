@@ -1,0 +1,54 @@
+\section{Method}
+\label{sec:method}
+
+\subsection{Looped Block-Diffusion Model}
+\label{sec:model}
+
+The model is a block-diffusion transformer with a prelude, a weight-tied core applied $L$ times, and a coda.
+At loop $\ell \in \{0,\dots,L-1\}$ the core attends to a context store holding the keys and values of the prompt and of finished blocks:
+\begin{equation}
+  h^{(\ell)} = \corefn\big(h^{(\ell-1)};\, \kvstore\big).
+  \label{eq:loop}
+\end{equation}
+\todo{Attention mask, training objective, and hyperparameters.}
+
+\subsection{Write-Once Cache}
+\label{sec:cache}
+
+A \emph{per-depth} cache keeps a core slot for every loop.
+A \emph{write-once} cache keeps one core slot per layer, written at depth $w$ and read at every loop.
+With $w = 0$, context can be encoded in a single fused pass during training.
+With $w > 0$, a block needs the depth-$w$ slot of the block before it, so context is encoded block by block.
+Decoding is block by block in all cases.
+
+\subsection{Per-Token Exit}
+\label{sec:adaptive}
+
+The fixed-depth cache is a special case of the design we are working toward (Figure~\ref{fig:write-once}).
+Nothing in this subsection is implemented yet.
+A position in the active block is in one of three states.
+\begin{itemize}
+  \item \emph{Masked.} It reads the store and the active block, runs the core for $q_i$ loops, and yields a prediction. It writes nothing.
+  \item \emph{Committed.} Its token is fixed. It is run with that token as input for $z_i$ loops and writes its slot at loop $z_i$.
+  \item \emph{Stored.} It is read by every later loop and never recomputed. It leaves the active block, and a mask is appended in its place.
+\end{itemize}
+A binary halt decision after each loop sets $q_i$ and $z_i$.
+Prompt tokens start committed, so exit at prefill is the choice of $z_i$.
+The trained models are the case in which a whole block is written together, $q_i = L$, and $z_i = w$.
+
+Sections~\ref{sec:bg-cache} and~\ref{sec:bg-commit} impose three constraints.
+
+\emph{Write after commit.}
+The slot has to come from a pass that has the token as input, because keys and values computed from the mask are not reusable \citeneed{dKV-Cache}.
+The earliest a token can leave is one write pass after it commits.
+
+\emph{Attention order.}
+The slot is exact only if the write pass sees stored tokens and tokens written with it, and nothing else \citeneed{WeDLM; Set Diffusion}.
+Under bidirectional attention over the active block, a token written before its neighbours commit is an approximation that training has to cover \citeneed{SureLock; ALoDLM}.
+
+\emph{Training cost.}
+Exact training takes one sequential pass per group of tokens written together.
+With blocks of 16 this about doubles the step time (Section~\ref{sec:main-results}).
+Writing token by token brings back the rollout that makes late writes impractical in autoregressive models.
+
+\todo{Objective. Start with $z_i$ sampled from a fixed prior and no gate. Then a halt gate under a compute penalty. Then a variational bound over exit schedules \citeneed{ALoDLM}. The gate has to beat a fixed write depth at matched compute.}

@@ -1,0 +1,186 @@
+\section{Background}
+\label{sec:background}
+
+% Citation markers are red placeholders; references.bib is still empty.
+% Papers named here that are NOT in the Zotero collection "Looped Transformers" (add before export):
+%   BD3-LM (Arriola et al., ICLR 2025)              arXiv:2503.09573
+%   E2D2 (Arriola et al., NeurIPS 2025)             arXiv:2510.22852
+%   Fast-dLLM v2 (Wu et al., ICLR 2026)             arXiv:2509.26328
+%   SDAR (Cheng et al., Findings of ACL 2026)
+%   Set Diffusion (Arriola et al., 2026)            arXiv:2607.01775
+%   CtrlDiff (2025)                                 arXiv:2505.14455
+%   Looped Latent Attention (O'Neill & Reid, 2026)  arXiv:2607.15456
+%   LooM (2026)                                     arXiv:2611.06835
+%   Looping Deeper Without Growing the KV Cache     arXiv:2611.13378
+%   LoopDuet, "Not All Loops Cost the Same" (2026)  arXiv:2611.07211
+%   LoopExit (Qin et al., 10 Dec 2026)              arXiv:2612.17080
+%   FlowBlock (Tian et al., 2026)                   arXiv:2607.17652
+%   Window-Diffusion (2026)                         arXiv:2601.20332
+%   Polestar (2026)                                 arXiv:2607.14107
+%   LCKV (Wu & Tu, 2024)                            arXiv:2405.10637
+%   Cross-Layer Attention (Brandon et al., NeurIPS 2024); YOCO (Sun et al., NeurIPS 2024)
+%   D3PM, SEDD, MDLM, LLaDA; ACT, PonderNet; Fast-dLLM
+
+\subsection{Block Diffusion}
+\label{sec:bg-block}
+
+Masked diffusion language models learn to recover tokens that a forward process has replaced with a mask token \citeneed{D3PM; SEDD; MDLM; LLaDA}.
+They attend bidirectionally over the whole sequence, so nothing computed at one denoising step can be cached exactly for the next.
+Block diffusion \citeneed{BD3-LM} restores an exact cache.
+It splits $x$ into $B$ blocks of $S$ tokens, factorizes $\log p_\theta(x) = \sum_{b} \log p_\theta(x^{b} \mid x^{<b})$, and bounds each term with the masked-diffusion loss:
+\begin{equation}
+  \mathcal{L} = \sum_{b=1}^{B} \mathbb{E}_{t,\,x^{b}_{t}}
+  \bigg[ \frac{-\alpha'_t}{1-\alpha_t} \sum_{i:\,x^{b}_{t,i}=\textsc{m}} \!\!\! -\log p_\theta\big(x^{b}_{i} \mid x^{b}_{t},\, x^{<b}\big) \bigg],
+  \label{eq:bd}
+\end{equation}
+where $x^{b}_{t}$ is block $b$ with each token replaced by the mask \textsc{m} with probability $1-\alpha_t$.
+Attention is block-causal: a noised block sees itself and the clean tokens of earlier blocks.
+Each block is therefore processed in two roles.
+It is denoised as $x^{b}_{t}$ over several steps, and once finished it is encoded as clean context, and the keys and values of that clean pass are cached for all later blocks.
+A looped model has to decide which loop of the clean pass to cache (Section~\ref{sec:cache}).
+
+Block diffusion is also the usual route for converting a pretrained autoregressive model into a diffusion model \citeneed{Fast-dLLM v2; SDAR}, and E2D2 gives the clean pass its own encoder \citeneed{E2D2}.
+
+\subsection{Looped Transformers and Adaptive Depth}
+\label{sec:bg-loop}
+
+A looped transformer applies a weight-tied block of layers $L$ times, usually between an unshared prelude and coda \citeneed{Universal Transformers; Geiping et al., 2025; Parcae; Hyperloop}.
+It can approach an unshared model of the same effective depth with a fraction of the parameters \citeneed{Saunshi et al., 2025; Ouro; Closing the Loop}, although at matched training compute one recurrence is worth less than one unique block \citeneed{Iso-Depth Scaling Laws; There Is No Free Loop}.
+
+Two training choices decide what a looped model can do at inference.
+\emph{Depth} is either fixed or sampled per step; sampling makes the model usable at several depths and pulls late-loop states toward a fixed point \citeneed{Geiping et al., 2025; Parcae; LoopFormer; LoopMDM}.
+\emph{Supervision} is either on the last loop or on every loop \citeneed{Ouro; R-MDM; Looped-DiT; ALoDLM}.
+Our models so far use a fixed depth and last-loop supervision.
+
+Per-token depth is chosen by a halting head or router \citeneed{ACT; PonderNet; Ouro; Mixture-of-Recursions; AdaPonderLM; Think-at-Hard}.
+Two caveats recur.
+A token that exits has no keys and values at deeper loops, which later tokens still need \citeneed{Elbayad et al., 2020; Geiping et al., 2025; Mixture-of-Recursions; Ragged KV}.
+And mean loops per token overstates the saving: heads trained on a mixture of depths rarely stop under their own exit rule, a batch runs until its deepest token stops, and unshared prelude and coda layers limit what depth-wise batching recovers \citeneed{Do Halting Heads Really Save Compute; Continuous Depth Batching}.
+
+\subsection{Looped Diffusion Language Models}
+\label{sec:bg-ldlm}
+
+Several recent models loop a block inside each denoising step.
+LoopMDM loops a few early-middle layers and samples the loop count during training \citeneed{LoopMDM}; looped uniform diffusion follows the same recipe \citeneed{Looped UDLM}.
+R-MDM supervises every loop and chooses loops and commits by entropy, with TinyGSM among its tasks \citeneed{R-MDM}.
+CoFRe replaces part of the denoiser with a fixed-point solver warm-started across steps \citeneed{CoFRe}, and dLoop retrofits a pretrained LLaDA \citeneed{dLoop}.
+All of these use one depth for the whole sequence at a given step and full-sequence attention, so they keep no exact cache and the cross-depth question does not arise.
+
+ALoDLM is the closest model \citeneed{ALoDLM}.
+On a causal-attention block-diffusion base, each token commits at its own loop, and the commit schedule is learned through a variational bound.
+A committed token is still recomputed on later passes as context.
+The cache is per depth: a read at loop $\ell$ uses the entry written at loop $\ell$ if it exists and the deepest available entry otherwise, and the prompt is prefilled at full depth, which the paper lists as a limitation.
+We study the complementary design of one slot per token.
+
+\subsection{KV Caches Across Depth}
+\label{sec:bg-cache}
+
+Weight tying shares parameters, not activations.
+A core layer produces different keys and values at every loop, so an exact cache holds $L$ entries per token and core layer \citeneed{Geiping et al., 2025; Ouro}.
+For a fixed token these entries are strongly correlated \citeneed{Looped Latent Attention; TALA}, and a growing body of work on autoregressive looped models stores fewer of them.
+Sharing keys and values across distinct layers is older; LCKV pairs every layer with the top layer's entries, the unlooped analogue of a last-loop write \citeneed{Cross-Layer Attention; LCKV; YOCO}.
+Table~\ref{tab:kv-landscape} classifies the looped methods by what is stored and what a later token reads.
+
+\begin{table*}[t]
+  \caption{Cache contracts of looped language models, per token and core layer.
+  $\ell$ is the loop the reading token is computing and $e_j$ the loop at which cached token $j$ stopped.
+  ``Same'' means the source does not treat the prompt differently from generated tokens.
+  Every method above the last group is autoregressive with causal prefill, except ALoDLM (causal block diffusion).
+  MoR: Mixture-of-Recursions. CDB: Continuous Depth Batching.}
+  \label{tab:kv-landscape}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.29\textwidth}>{\raggedright\arraybackslash}p{0.18\textwidth}>{\raggedright\arraybackslash}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.18\textwidth}>{\raggedright\arraybackslash}p{0.105\textwidth}@{}}
+    \toprule
+    Method & Generated token stores & Prompt stores & Later token at loop $\ell$ reads & Trained with these reads \\
+    \midrule
+    \multicolumn{5}{@{}l}{\emph{An entry for every loop}} \\
+    \citeneed{Ouro; Huginn} & all loops & same & loop $\ell$ & yes \\
+    \addlinespace[2pt]
+    \multicolumn{5}{@{}l}{\emph{Entries up to the exit loop}} \\
+    \citeneed{Huginn, early exit; CDB, last-exited; ALoDLM} & loops $\le e_j$ & all loops; Huginn not stated & loop $\min(\ell, e_j)$ & no \\
+    \citeneed{Ragged KV; AdaPonderLM} & loops $\le e_j$ & same, or all loops & loop $\min(\ell, e_j)$ & optional; yes \\
+    \citeneed{Think-at-Hard} & loops $\le e_j$ & same & all stored loops $\le \ell$ & yes \\
+    \citeneed{MoR, recursion-wise} & loops $\le e_j$ & same & loop $\ell$, where stored & yes \\
+    \addlinespace[2pt]
+    \multicolumn{5}{@{}l}{\emph{A subset of loops}} \\
+    \citeneed{KV replay} & every $s$-th loop & same & latest stored loop $\le \ell$ & yes \\
+    \citeneed{LoopExit} & loops $1{\dots}b$ ($b{=}R/2$), and a window for $\ell{>}b$ & loops $1{\dots}b$; last $w$ tokens finish & loop $\ell$ ($\ell{\le}b$); loop $b$ and window ($\ell{>}b$) & yes \\
+    \addlinespace[2pt]
+    \multicolumn{5}{@{}l}{\emph{One entry, written early}} \\
+    \citeneed{MoR, recursive sharing; LooM} & first loop, or before it & same & that entry & yes \\
+    \citeneed{PLT; LPT} & first loop, and a short window per loop & same & first loop, and loop $\ell$ in the window & yes \\
+    \addlinespace[2pt]
+    \multicolumn{5}{@{}l}{\emph{One entry, written late}} \\
+    \citeneed{Ouro, shared decoding} & last loop & all loops & last loop; loop $\ell$ for the prompt & no \\
+    \citeneed{Huginn, one slot; Geiping et al., 2025b; CDB, shared; LoopDuet} & last loop run & same; LoopDuet fewer loops & the slot & no \\
+    \citeneed{BeNice} & last loop & same, token by token & last loop & first loop only \\
+    \citeneed{Huang et al., 2026; Looping Deeper} & last loop & same; Huang et al.\ also cheaper & last loop & via fixed points \\
+    \citeneed{MELT} & one slot, gated update at every loop & same-loop prefill, then one slot & the slot; loop $\ell$ for the last 50 tokens & in chunks \\
+    \midrule
+    \multicolumn{5}{@{}l}{\emph{Block diffusion, bidirectional inside a block}} \\
+    This work & loop $w$, from a clean pass over the block & loop $w$ & the slot & yes \\
+    Target (Section~\ref{sec:adaptive}) & loop $z_j$, from the token's write pass & loop $z_j$ & the slot & planned \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\paragraph{Reads at decoding.}
+The table has three read rules.
+A per-loop cache reads the entry of the same loop, so every cached token needs every loop.
+Exit-depth caches fall back to the deepest entry at or below the current loop; memory shrinks with the exits, but a token still keeps several entries, and the fallback is often absent from training.
+A single slot is read by every loop, so memory does not depend on the loop count and tokens at different loops read the same entries.
+
+\paragraph{Prefill.}
+Whether the prompt is encoded causally or bidirectionally decides what a late write costs.
+Causal prefill computes all prompt tokens in parallel, loop by loop, so loop $\ell$ of a prompt token can read only loops $\le \ell$ of earlier ones.
+Per-loop, exit-depth, and first-loop caches satisfy this.
+A last-loop slot does not.
+Either the prompt is encoded token by token \citeneed{BeNice}, or it is encoded with same-loop reads and only the last loop is kept, which matches decoding only near a fixed point \citeneed{Huginn; LoopDuet; Huang et al., 2026}.
+Ouro keeps every loop for the prompt and reports a loss of more than 10 points on GSM8K otherwise \citeneed{Ouro}.
+With bidirectional prefill, as in our model, the prompt is one block whose tokens read each other's live states at the same loop and never a stored entry.
+The prompt is then one parallel pass at any write depth, and the write depth only selects the loop that is kept.
+The price is that a bidirectional prompt cannot be extended without being recomputed.
+
+\paragraph{Untrained sharing is unreliable.}
+Reusing the last loop's entries without training works for Huginn but fails for Ouro in later reproductions, for models trained at a fixed depth, and for some trained with sampled depth \citeneed{BeNice; Huang et al., 2026; Ragged KV; Continuous Depth Batching}.
+Whether it works tracks how far the late-loop states have converged, not how recent the tokens are \citeneed{Recency Is the Wrong Axis}.
+
+\paragraph{The writer is constrained by training cost.}
+With a first-loop writer, loop $\ell$ reads only entries from loops $\le \ell$, so teacher-forced training remains one parallel pass.
+The methods trained with their cache write early, and PLT, LPT, and LoopExit add a short per-loop window on top \citeneed{Mixture-of-Recursions; PLT; LPT; LooM; KV replay; LoopExit}.
+With a last-loop writer, the first loop of a token reads the last loop of every earlier token.
+Training on that cache needs a token-by-token rollout, which BeNice calls infeasible, MELT approximates chunk by chunk, and terminal sharing avoids by shaping fixed points \citeneed{BeNice; MELT; Huang et al., 2026}.
+In block diffusion the cache is read only across blocks.
+The rollout is then one pass per block, and training with the exact cache is affordable at any write depth (Section~\ref{sec:cache}).
+In general the cost is one pass per group of tokens that are written together.
+
+\paragraph{Late entries are the better single source.}
+The last loop is the best loop to broadcast, and values settle later across loops than keys and queries \citeneed{BeNice; Depth-Asynchronous Self-Speculation; Looped Latent Attention}.
+Ouro's own comparison agrees: keeping only the first loop for generated tokens drops GSM8K from 78.9 to 18.7, and keeping only the last loop leaves it unchanged \citeneed{Ouro}.
+Early-exit caches that fall back to a token's deepest entry already treat the exit depth as that token's final write \citeneed{Geiping et al., 2025; Ragged KV; AdaPonderLM}; a per-token write depth keeps only that entry.
+
+\subsection{Committed Tokens in Diffusion Decoding}
+\label{sec:bg-commit}
+
+A diffusion decoder keeps recomputing a token after committing it, as context for the positions that are still masked.
+Three lines of work reduce that cost.
+
+\paragraph{Approximate reuse under bidirectional attention.}
+Keys and values of decoded tokens can be reused approximately across denoising steps \citeneed{dKV-Cache; Fast-dLLM}, while LaCache memoizes unchanged prefix and masked-suffix states exactly in the first layer \citeneed{LaCache}.
+They change most at the step where the mask is replaced by the token: an entry cached one step later is nearly lossless, and one cached at the mask step is not \citeneed{dKV-Cache}.
+SureLock stops computing a position once its posterior is stable and keeps its entries as context \citeneed{SureLock; Just on Time}.
+Window-Diffusion and Polestar keep refreshing recently decoded tokens before reusing them \citeneed{Window-Diffusion; Polestar}.
+All are training-free, and the reused entries go stale as later tokens are decoded.
+
+\paragraph{Exact reuse under a causal commit order.}
+WeDLM keeps attention causal by placing observed tokens before masks, commits the leftmost filled prefix to the cache, and refills its window with masks \citeneed{WeDLM}.
+Set Diffusion orders accepted tokens causally, passes them through the network once to append their entries, and slides its window \citeneed{Set Diffusion}.
+FlowBlock overlaps several blocks and retires them in order \citeneed{FlowBlock}.
+In each, the cached entry comes from a pass that has the committed token as input and sees only tokens committed before it, so it never goes stale.
+Which tokens to commit and how long a block should be can also be learned \citeneed{TraceLock; CtrlDiff}.
+
+\paragraph{Looped models.}
+For a looped autoregressive model, Geiping et al.\ refine a wavefront of tokens in parallel, freeze a token once its latent stops moving, and append its most recent keys and values to the cache, without training; a token frozen too early can degrade everything after it \citeneed{Geiping et al., 2025b}.
+ALoDLM feeds a committed token's embedding back and recomputes it on later passes, and cautions against freezing the entries it had before committing \citeneed{ALoDLM}.
