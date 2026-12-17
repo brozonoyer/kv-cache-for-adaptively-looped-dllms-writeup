@@ -21,7 +21,7 @@ We report execution accuracy on 1{,}344 held-out TinyGSM questions and on the GS
     Model & Layers & Passes & KV slots & TinyGSM & GSM8K \\
     \midrule
     Unlooped & 6 & 6 & 6 & $49.0 \pm 0.9$ & $24.3 \pm 0.5$ \\
-    Unlooped & 12 & 12 & 12 & $57.0 \pm 0.2$ & $35.0 \pm 1.4$ \\
+    Unlooped & 12 & 12 & 12 & $57.1 \pm 0.3$ & $35.2 \pm 1.1$ \\
     Looped, per-depth cache & 6 & 12 & 12 & $58.0 \pm 0.6$ & $37.5 \pm 0.5$ \\
     \quad shared at eval only, $w{=}2$ & 6 & 12 & 6 & $57.9 \pm 0.9$ & $38.4 \pm 0.6$ \\
     \quad shared at eval only, $w{=}3$ & 6 & 12 & 6 & $57.3 \pm 0.5$ & $37.5 \pm 0.7$ \\
@@ -30,8 +30,7 @@ We report execution accuracy on 1{,}344 held-out TinyGSM questions and on the GS
     \bottomrule
   \end{tabular}
   \caption{Mean execution accuracy (\%) at 50k steps, with sample standard deviation over three seeds.
-  Passes are layer applications per forward; $w$ is the loop whose keys and values are stored.
-  The 12-layer unlooped result uses two seeds because seed 2 failed before evaluation.}
+  Passes are layer applications per forward; $w$ is the loop whose keys and values are stored.}
   \label{tab:main}
 \end{table*}
 

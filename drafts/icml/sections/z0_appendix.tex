@@ -62,14 +62,13 @@ The 25k and inference-only exit-rule tables use seed 1.
     Model & 0.02 & default & 0.5 \\
     \midrule
     Unlooped, 6 layers & $25.0 \pm 0.3$ {\scriptsize($54.1 \pm 0.6$)} & $24.3 \pm 0.5$ {\scriptsize($39.7 \pm 0.3$)} & $21.1 \pm 0.4$ {\scriptsize($27.8 \pm 0.2$)} \\
-    Unlooped, 12 layers & $35.5 \pm 1.6$ {\scriptsize($49.1 \pm 0.3$)} & $35.0 \pm 1.4$ {\scriptsize($35.7 \pm 0.1$)} & $30.6 \pm 0.5$ {\scriptsize($24.9 \pm 0.1$)} \\
+    Unlooped, 12 layers & $36.0 \pm 1.4$ {\scriptsize($48.8 \pm 0.6$)} & $35.2 \pm 1.1$ {\scriptsize($35.5 \pm 0.4$)} & $31.1 \pm 1.1$ {\scriptsize($24.7 \pm 0.3$)} \\
     Looped, per-depth cache & $38.2 \pm 0.3$ {\scriptsize($48.1 \pm 0.2$)} & $37.5 \pm 0.5$ {\scriptsize($35.0 \pm 0.1$)} & $33.6 \pm 0.5$ {\scriptsize($24.5 \pm 0.2$)} \\
     Looped, write-once, $w{=}0$ & $30.0 \pm 1.6$ {\scriptsize($52.4 \pm 1.1$)} & $29.4 \pm 1.5$ {\scriptsize($38.3 \pm 0.7$)} & $26.3 \pm 2.1$ {\scriptsize($26.7 \pm 0.5$)} \\
     Looped, write-once, $w{=}3$ & $42.4 \pm 0.8$ {\scriptsize($47.1 \pm 0.1$)} & $42.0 \pm 0.9$ {\scriptsize($34.1 \pm 0.1$)} & $38.8 \pm 0.7$ {\scriptsize($23.7 \pm 0.0$)} \\
     \bottomrule
   \end{tabular}
   \caption{Mean GSM8K accuracy (\%) by commit threshold at 50k steps, with sample standard deviation over three seeds.
-  In parentheses: mean decoding steps per question, also with sample standard deviation.
-  The 12-layer unlooped result uses two seeds because seed 2 failed before evaluation.}
+  In parentheses: mean decoding steps per question, also with sample standard deviation.}
   \label{tab:threshold}
 \end{table*}
